@@ -5,7 +5,10 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic[bedrock]>=2.20.0",
+    "botocore[crt]>=1.44.23",
     "fastapi>=0.166.0",
+    "google-genai>=3.9.0",
     "uvicorn>=0.56.0",
 ]
 
