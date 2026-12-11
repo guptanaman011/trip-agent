@@ -1,0 +1,167 @@
+[
+  {
+    "id": "goa-001",
+    "name": "Sea Breeze Residency",
+    "city": "Goa",
+    "area": "Calangute",
+    "price_per_night": 4200,
+    "rating": 4.1,
+    "distance_to_beach_km": 0.3,
+    "amenities": ["wifi", "pool", "breakfast", "ac"],
+    "cancellation_policy": "Free cancellation up to 48 hours before check-in"
+  },
+  {
+    "id": "goa-002",
+    "name": "Palm Shade Guesthouse",
+    "city": "Goa",
+    "area": "Anjuna",
+    "price_per_night": 1800,
+    "rating": 3.4,
+    "distance_to_beach_km": 0.8,
+    "amenities": ["wifi", "fan"],
+    "cancellation_policy": "Non-refundable"
+  },
+  {
+    "id": "goa-003",
+    "name": "Coral Bay Resort & Spa",
+    "city": "Goa",
+    "area": "Candolim",
+    "price_per_night": 11500,
+    "rating": 4.7,
+    "distance_to_beach_km": 0.1,
+    "amenities": ["wifi", "pool", "spa", "breakfast", "gym", "ac", "airport_shuttle"],
+    "cancellation_policy": "Free cancellation up to 7 days before check-in, 50% refund after"
+  },
+  {
+    "id": "goa-004",
+    "name": "Fontainhas Heritage Stay",
+    "city": "Goa",
+    "area": "Panjim",
+    "price_per_night": 5600,
+    "rating": 4.5,
+    "distance_to_beach_km": 6.5,
+    "amenities": ["wifi", "breakfast", "ac", "heritage_building"],
+    "cancellation_policy": "Free cancellation up to 24 hours before check-in"
+  },
+  {
+    "id": "goa-005",
+    "name": "Sunset Shack Huts",
+    "city": "Goa",
+    "area": "Palolem",
+    "price_per_night": 2600,
+    "rating": 4.2,
+    "distance_to_beach_km": 0.05,
+    "amenities": ["fan", "restaurant", "beach_access"],
+    "cancellation_policy": "50% refund if cancelled 72 hours before check-in, otherwise non-refundable"
+  },
+  {
+    "id": "goa-006",
+    "name": "Baga Party Inn",
+    "city": "Goa",
+    "area": "Baga",
+    "price_per_night": 3100,
+    "rating": 3.7,
+    "distance_to_beach_km": 0.4,
+    "amenities": ["wifi", "pool", "bar", "ac"],
+    "cancellation_policy": "Non-refundable"
+  },
+  {
+    "id": "jai-001",
+    "name": "Pink City Haveli",
+    "city": "Jaipur",
+    "area": "Old City",
+    "price_per_night": 3800,
+    "rating": 4.4,
+    "distance_to_beach_km": null,
+    "amenities": ["wifi", "breakfast", "ac", "rooftop_restaurant", "heritage_building"],
+    "cancellation_policy": "Free cancellation up to 48 hours before check-in"
+  },
+  {
+    "id": "jai-002",
+    "name": "Amber View Palace Hotel",
+    "city": "Jaipur",
+    "area": "Amer Road",
+    "price_per_night": 9800,
+    "rating": 4.6,
+    "distance_to_beach_km": null,
+    "amenities": ["wifi", "pool", "spa", "breakfast", "gym", "ac", "airport_shuttle"],
+    "cancellation_policy": "Free cancellation up to 7 days before check-in"
+  },
+  {
+    "id": "jai-003",
+    "name": "Station Road Budget Lodge",
+    "city": "Jaipur",
+    "area": "Sindhi Camp",
+    "price_per_night": 1200,
+    "rating": 2.9,
+    "distance_to_beach_km": null,
+    "amenities": ["fan"],
+    "cancellation_policy": "Non-refundable"
+  },
+  {
+    "id": "jai-004",
+    "name": "C-Scheme Business Suites",
+    "city": "Jaipur",
+    "area": "C-Scheme",
+    "price_per_night": 5200,
+    "rating": 4.0,
+    "distance_to_beach_km": null,
+    "amenities": ["wifi", "breakfast", "ac", "gym", "meeting_room"],
+    "cancellation_policy": "Free cancellation up to 24 hours before check-in"
+  },
+  {
+    "id": "jai-005",
+    "name": "Bapu Bazaar Backpackers",
+    "city": "Jaipur",
+    "area": "Old City",
+    "price_per_night": 900,
+    "rating": 4.3,
+    "distance_to_beach_km": null,
+    "amenities": ["wifi", "dorm_beds", "common_kitchen"],
+    "cancellation_policy": "Free cancellation up to 24 hours before check-in"
+  },
+  {
+    "id": "man-001",
+    "name": "Pine Ridge Cottages",
+    "city": "Manali",
+    "area": "Old Manali",
+    "price_per_night": 3400,
+    "rating": 4.5,
+    "distance_to_beach_km": null,
+    "amenities": ["wifi", "heater", "breakfast", "mountain_view"],
+    "cancellation_policy": "Free cancellation up to 72 hours before check-in"
+  },
+  {
+    "id": "man-002",
+    "name": "Snowline Grand Resort",
+    "city": "Manali",
+    "area": "Solang Valley Road",
+    "price_per_night": 10500,
+    "rating": 4.6,
+    "distance_to_beach_km": null,
+    "amenities": ["wifi", "heater", "spa", "breakfast", "pool", "mountain_view", "parking"],
+    "cancellation_policy": "Free cancellation up to 10 days before check-in, non-refundable after"
+  },
+  {
+    "id": "man-003",
+    "name": "Mall Road Comfort Inn",
+    "city": "Manali",
+    "area": "Mall Road",
+    "price_per_night": 2700,
+    "rating": 3.6,
+    "distance_to_beach_km": null,
+    "amenities": ["wifi", "heater", "parking"],
+    "cancellation_policy": "50% refund if cancelled 48 hours before check-in"
+  },
+  {
+    "id": "man-004",
+    "name": "Riverside Camp Kullu",
+    "city": "Manali",
+    "area": "Vashisht",
+    "price_per_night": 1600,
+    "rating": 4.0,
+    "distance_to_beach_km": null,
+    "amenities": ["tents", "bonfire", "river_view"],
+    "cancellation_policy": "Non-refundable"
+  }
+]
