@@ -10,6 +10,7 @@ Or ask one question and exit:
 import json
 import os
 import sys
+import threading
 from datetime import datetime
 
 from google import genai
@@ -153,6 +154,10 @@ class Chat:
         )
         self.verbose = verbose
         self.last_id: str | None = None  # None until the first turn finishes
+        # The HTTP API may get two messages for one chat at once. Both would
+        # continue from the same last_id and one reply would be lost, so turns
+        # in one chat run one at a time.
+        self.lock = threading.Lock()
 
     def _create(self, input, previous_id: str | None):
         return self.client.interactions.create(
@@ -165,6 +170,10 @@ class Chat:
 
     def send(self, message: str) -> str:
         """Send one user message, run any tool calls, and return the reply."""
+        with self.lock:
+            return self._send(message)
+
+    def _send(self, message: str) -> str:
         interaction = self._create(message, self.last_id)
 
         for _ in range(MAX_TURNS):
