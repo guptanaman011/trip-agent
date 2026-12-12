@@ -1,6 +1,9 @@
 """A travel agent that searches hotels and places holds, using Gemini tool calls.
 
-Run with:
+Chat with it:
+    uv run --env-file .env python -m trip_agent.agent
+
+Or ask one question and exit:
     uv run --env-file .env python -m trip_agent.agent "hotels in Goa under 5000"
 """
 
@@ -29,6 +32,9 @@ SYSTEM_PROMPT = (
     "specific hotel AND has given check-in and check-out dates, the number of guests "
     "and the guest's name. If any of these is missing, ask for it; never guess a date "
     "or a name. Get the hotel id from search_hotels results. "
+    "Before calling hold_booking, sum up the hotel, dates, number of guests, guest name "
+    "and total price, and ask the user to confirm. Call hold_booking only after the "
+    "user replies yes to that summary; if they change anything, sum up again. "
     f"A hold is not a confirmed booking and takes no payment; it expires after "
     f"{HOLD_MINUTES} minutes. After placing one, give the hold id, the dates, the total "
     "price and the cancellation policy. If hold_booking returns an error, explain it "
@@ -132,51 +138,90 @@ def system_prompt() -> str:
     return f"{SYSTEM_PROMPT}\n\nToday is {today:%A, %d %B %Y}, India time."
 
 
-def run_agent(question: str, verbose: bool = False) -> str:
-    client = genai.Client(
-        api_key=os.environ["GEMINI_API_KEY"],
-        http_options={"timeout": 60_000},  # milliseconds
-    )
+class Chat:
+    """One conversation with the agent. Each send() remembers the earlier turns.
 
-    interaction = client.interactions.create(
-        model=MODEL,
-        system_instruction=system_prompt(),
-        input=question,
-        tools=TOOL_SCHEMAS,
-    )
+    Gemini keeps the conversation on its side: every interaction has an id, and
+    passing it as previous_interaction_id continues from there. So the only
+    state we keep is the id of the last finished turn.
+    """
 
-    for _ in range(MAX_TURNS):
-        calls = [s for s in interaction.steps if s.type == "function_call"]
-        if not calls:
-            return interaction.output_text
+    def __init__(self, verbose: bool = False):
+        self.client = genai.Client(
+            api_key=os.environ["GEMINI_API_KEY"],
+            http_options={"timeout": 60_000},  # milliseconds
+        )
+        self.verbose = verbose
+        self.last_id: str | None = None  # None until the first turn finishes
 
-        results = []
-        for call in calls:
-            output = run_tool(call.name, call.arguments)
-            if verbose:
-                print(f"  [tool] {call.name}({call.arguments}) -> {output[:120]}...")
-            results.append(
-                {
-                    "type": "function_result",
-                    "name": call.name,
-                    "call_id": call.id,
-                    "result": [{"type": "text", "text": output}],
-                }
-            )
-
-        # Send every result back in one request, linked to the previous turn.
-        interaction = client.interactions.create(
+    def _create(self, input, previous_id: str | None):
+        return self.client.interactions.create(
             model=MODEL,
             system_instruction=system_prompt(),
-            previous_interaction_id=interaction.id,
-            input=results,
+            previous_interaction_id=previous_id,
+            input=input,
             tools=TOOL_SCHEMAS,
         )
 
-    raise RuntimeError(f"No final answer after {MAX_TURNS} tool rounds")
+    def send(self, message: str) -> str:
+        """Send one user message, run any tool calls, and return the reply."""
+        interaction = self._create(message, self.last_id)
+
+        for _ in range(MAX_TURNS):
+            calls = [s for s in interaction.steps if s.type == "function_call"]
+            if not calls:
+                # Only a finished turn becomes the new starting point. If this
+                # turn fails halfway, the next message continues from the last
+                # good one instead of from a turn still waiting on tool results.
+                self.last_id = interaction.id
+                return interaction.output_text
+
+            results = []
+            for call in calls:
+                output = run_tool(call.name, call.arguments)
+                if self.verbose:
+                    print(f"  [tool] {call.name}({call.arguments}) -> {output[:120]}...")
+                results.append(
+                    {
+                        "type": "function_result",
+                        "name": call.name,
+                        "call_id": call.id,
+                        "result": [{"type": "text", "text": output}],
+                    }
+                )
+
+            # Send every result back in one request, linked to the previous step.
+            interaction = self._create(results, interaction.id)
+
+        raise RuntimeError(f"No final answer after {MAX_TURNS} tool rounds")
+
+
+def run_agent(question: str, verbose: bool = False) -> str:
+    """Answer one question in a fresh conversation."""
+    return Chat(verbose=verbose).send(question)
+
+
+def chat_loop() -> None:
+    chat = Chat(verbose=True)
+    print("Trip agent. Type 'quit' or press Ctrl+D to exit.")
+    while True:
+        try:
+            message = input("\nyou> ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            break
+        if message.lower() in {"quit", "exit"}:
+            break
+        if not message:
+            continue
+        try:
+            print(f"\nagent> {chat.send(message)}")
+        except Exception as e:  # network errors, timeouts, too many tool rounds
+            print(f"\n[error] {type(e).__name__}: {e}. Try again.")
 
 
 if __name__ == "__main__":
-    if len(sys.argv) < 2:
-        sys.exit('Usage: python -m trip_agent.agent "your question"')
-    print(run_agent(sys.argv[1], verbose=True))
+    if len(sys.argv) > 1:
+        print(run_agent(sys.argv[1], verbose=True))
+    else:
+        chat_loop()
