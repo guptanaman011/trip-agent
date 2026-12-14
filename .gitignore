@@ -11,3 +11,6 @@ wheels/
 
 # Secrets
 .env
+
+# Generated embeddings cache (rebuilt from data/policies on first use)
+data/policy_index.json

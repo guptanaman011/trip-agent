@@ -1,4 +1,5 @@
-"""A travel agent that searches hotels and places holds, using Gemini tool calls.
+"""A travel agent that searches hotels, answers policy questions and places holds,
+using Gemini tool calls.
 
 Chat with it:
     uv run --env-file .env python -m trip_agent.agent
@@ -18,6 +19,7 @@ from pydantic import BaseModel
 
 from trip_agent.bookings import HOLD_MINUTES, IST, hold_booking
 from trip_agent.hotels import search_hotels
+from trip_agent.policies import search_policies
 
 MODEL = "gemini-3.5-flash-lite"
 MAX_TURNS = 5  # stop if the model keeps calling tools without answering
@@ -29,6 +31,13 @@ SYSTEM_PROMPT = (
     "or nothing matches, say so plainly. Mention tradeoffs such as rating, distance to "
     "the beach, dorm beds or strict cancellation when they matter to the request. "
     "Prices are per night in Indian rupees.\n\n"
+    "Policies: for any question about a hotel's rules or details (check-in times, "
+    "children, pets, ID, payment methods, meal and pool hours, parking, how to get "
+    "there, refunds), call search_policies and answer only from the sections it "
+    "returns. Never answer these from general knowledge. When the question is about "
+    "a specific hotel, pass its hotel_id. Say which hotel and section the answer comes "
+    "from. If the returned sections don't answer the question, say the policy doesn't "
+    "cover it and suggest asking the hotel directly; don't fill the gap with a guess.\n\n"
     "Holds: call hold_booking only when the user has clearly asked to hold or book a "
     "specific hotel AND has given check-in and check-out dates, the number of guests "
     "and the guest's name. If any of these is missing, ask for it; never guess a date "
@@ -107,9 +116,42 @@ HOLD_TOOL = {
     },
 }
 
+POLICY_TOOL = {
+    "type": "function",
+    "name": "search_policies",
+    "description": (
+        "Search the hotels' policy documents. Returns the most relevant sections, best "
+        "match first, each with hotel_id, hotel_name, section, text and a similarity "
+        "score. Covers check-in and check-out, cancellation, children and extra beds, "
+        "pets, ID and payment, food and facilities, and getting there."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "question": {
+                "type": "string",
+                "description": "The user's question in plain words, e.g. 'Can I bring my dog?'",
+            },
+            "hotel_id": {
+                "type": "string",
+                "description": "Only search this hotel's policies, e.g. 'jai-002'. Omit to search all hotels.",
+            },
+            "top_k": {
+                "type": "integer",
+                "description": "How many sections to return, 1 to 10. Default 4.",
+            },
+        },
+        "required": ["question"],
+    },
+}
+
 # Tools the model may call, by name. Adding a tool means adding it to both.
-TOOLS = {"search_hotels": search_hotels, "hold_booking": hold_booking}
-TOOL_SCHEMAS = [SEARCH_TOOL, HOLD_TOOL]
+TOOLS = {
+    "search_hotels": search_hotels,
+    "search_policies": search_policies,
+    "hold_booking": hold_booking,
+}
+TOOL_SCHEMAS = [SEARCH_TOOL, POLICY_TOOL, HOLD_TOOL]
 
 
 def to_json(result) -> str:
