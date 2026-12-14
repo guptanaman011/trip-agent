@@ -1,12 +1,13 @@
 # trip-agent
 
-A hotel booking agent for trips in India. You ask in plain English and it searches 15 sample hotels in Goa, Jaipur and Manali. When you want a room, it sums up the hold and places it only after you say yes.
+A hotel booking agent for trips in India. You ask in plain English and it searches 15 sample hotels in Goa, Jaipur and Manali, and answers questions about their rules from each hotel's policy document. When you want a room, it sums up the hold and places it only after you say yes.
 
 It's written in Python with FastAPI, and uses Gemini tool calling.
 
 ## What it does
 
 - Searches hotels by city, price and rating with a `search_hotels` tool.
+- Answers questions about a hotel's rules, such as pets, children, check-in times, ID, payment and how to get there, from that hotel's policy document. It names the hotel and section the answer came from. When the documents don't cover a question, it says so instead of guessing.
 - Places a 15-minute hold with a `hold_booking` tool. A hold takes no payment.
 - Remembers the conversation, so follow-ups like "hold the cheapest one" and "yes" work.
 - Checks with you before acting. It lists the hotel, dates, guests, name and total, then waits for a yes.
@@ -29,11 +30,25 @@ These replies are shortened. The real ones are longer and use markdown.
 
 ## How it works
 
-Each message goes to Gemini's Interactions API along with the two tool schemas. When the model asks for a tool, the code runs it and sends the result back. That repeats until the model answers in text, with a limit of 5 tool rounds per message.
+### Agent loop
+
+Each message goes to Gemini's Interactions API along with the three tool schemas. When the model asks for a tool, the code runs it and sends the result back. That repeats until the model answers in text, with a limit of 5 tool rounds per message.
 
 When a tool fails, the error goes back to the model as JSON instead of crashing the request. The model then explains the problem to the user in plain words.
 
 Gemini stores the conversation history. The app keeps only the id of the last finished turn and passes it with the next message. That id moves forward only when a turn completes, so a turn that fails halfway doesn't break the chat.
+
+### Policy search (RAG)
+
+Each hotel has a markdown policy file in `data/policies/`. The app splits every file into one chunk per section, 109 chunks in all, and embeds each chunk with `gemini-embedding-001` at 768 dimensions. The hotel name and section heading go into the embedded text along with the body. A line like "Pets are not allowed." says nothing about which hotel it belongs to.
+
+A question gets embedded the same way. The chunks closest to it by cosine similarity go to the model, 4 by default. When the question is about one hotel, the agent passes its id and the search only looks at that hotel's chunks.
+
+At 768 dimensions Gemini returns vectors of length about 0.59, not 1, so the code normalizes them before comparing. Embeddings are cached in `data/policy_index.json`, keyed by each chunk's text, so editing one section re-embeds only that section.
+
+`scripts/check_retrieval.py` asks 16 questions whose right section is known in advance. All 16 come back first.
+
+### Booking rules
 
 The booking rules are written twice. The prompt tells the model to ask for missing details and to confirm first. Separately, `hold_booking` checks in code for an unknown hotel, a check-in date in the past, a check-out not after check-in, a stay over 30 nights, zero guests and an empty name. The model follows the prompt most of the time. The code checks run every time.
 
@@ -45,6 +60,8 @@ You need Python 3.12 or later, [uv](https://docs.astral.sh/uv/) and a Gemini API
 echo "GEMINI_API_KEY=your-key" > .env
 uv sync
 ```
+
+The first policy question builds the embedding cache. The free tier allows 100 embedding requests a minute, so that takes about a minute and a half. After that, each question costs one embedding call.
 
 To chat in the terminal:
 
@@ -82,20 +99,23 @@ curl -X POST localhost:8000/chat -H 'content-type: application/json' \
 | File | What's in it |
 |---|---|
 | `src/trip_agent/hotels.py` | Hotel model and search |
+| `src/trip_agent/policies.py` | Policy chunking, embeddings and `search_policies` |
 | `src/trip_agent/bookings.py` | `hold_booking` and its checks |
 | `src/trip_agent/agent.py` | System prompt, tool schemas, the `Chat` class and the terminal chat |
 | `src/trip_agent/main.py` | FastAPI app |
 | `data/hotels.json` | The 15 sample hotels |
+| `data/policies/` | One made-up policy document per hotel |
+| `scripts/check_retrieval.py` | Retrieval check: 16 questions with a known right section |
 
 ## Limits
 
 - Holds and chat sessions live in memory. A restart clears them, and the API only works with a single server process. Redis or a database would fix both.
 - The confirm-before-hold step is a prompt rule. Nothing in the code stops the model from calling `hold_booking` early.
 - Because Gemini stores the history, the app can't inspect or trim it, and moving to another provider means rewriting that part.
-- The data doesn't say whether a dorm's price is per bed or per room, so a dorm total for 2 guests may be half what it should be.
+- The policy documents are made up, like the hotels. The 16 test questions were written alongside them, so 16 out of 16 shows the search works on this data. It doesn't show how it would do on real hotel documents with messier wording.
+- Every chunk is compared on every question. That's fine for 109 chunks. Thousands would need a vector database such as pgvector or Chroma.
 
 ## Next
 
-- Answer questions about hotel policies and FAQs with retrieval (RAG).
 - An eval suite that scores the agent on a fixed set of conversations.
 - Deploy on AWS.
