@@ -56,6 +56,8 @@ Most checks look at tool calls, because those are exact and cost nothing: did it
 
 The first run caught a real bug. Asked "I live in Jaipur. Can I stay at Station Road Budget Lodge?", the agent said yes in 5 out of 5 runs. It treated the question as a search and never read the policy, which turns away guests with a Jaipur address. One sentence in the prompt, saying that whether a guest can stay is a policy question, took it to 5 out of 5 correct.
 
+After the fix, all 19 cases run 3 times each passed 56 of 57. The one failure was `hold-change-before-confirm`: the user changed the guest count from 1 to 2, and the agent placed the hold straight away instead of summing up again and asking. That's the confirm-before-hold rule slipping, which is listed under Limits.
+
 ### Booking rules
 
 The booking rules are written twice. The prompt tells the model to ask for missing details and to confirm first. Separately, `hold_booking` checks in code for an unknown hotel, a check-in date in the past, a check-out not after check-in, a stay over 30 nights, zero guests and an empty name. The model follows the prompt most of the time. The code checks run every time.
