@@ -14,3 +14,6 @@ wheels/
 
 # Generated embeddings cache (rebuilt from data/policies on first use)
 data/policy_index.json
+
+# Eval run outputs
+evals/results/
