@@ -17,7 +17,7 @@ from datetime import datetime
 from google import genai
 from pydantic import BaseModel
 
-from trip_agent.bookings import HOLD_MINUTES, IST, hold_booking
+from trip_agent.bookings import HOLD_MINUTES, IST, HoldGate
 from trip_agent.hotels import search_hotels
 from trip_agent.policies import search_policies
 
@@ -45,9 +45,12 @@ SYSTEM_PROMPT = (
     "specific hotel AND has given check-in and check-out dates, the number of guests "
     "and the guest's name. If any of these is missing, ask for it; never guess a date "
     "or a name. Get the hotel id from search_hotels results. "
-    "Before calling hold_booking, sum up the hotel, dates, number of guests, guest name "
-    "and total price, and ask the user to confirm. Call hold_booking only after the "
-    "user replies yes to that summary; if they change anything, sum up again. "
+    "First call propose_hold with the details. It checks them and returns the total "
+    "price. Sum up the hotel, dates, number of guests, guest name and total price for "
+    "the user and ask them to confirm. Call hold_booking with exactly the same details "
+    "only after the user replies yes to that summary. If they change anything, call "
+    "propose_hold again and sum up again. hold_booking refuses details the user "
+    "hasn't confirmed; if it returns that error, do what it says. "
     f"A hold is not a confirmed booking and takes no payment; it expires after "
     f"{HOLD_MINUTES} minutes. After placing one, give the hold id, the dates, the total "
     "price and the cancellation policy. If hold_booking returns an error, explain it "
@@ -83,40 +86,55 @@ SEARCH_TOOL = {
     },
 }
 
+HOLD_PARAMETERS = {
+    "type": "object",
+    "properties": {
+        "hotel_id": {
+            "type": "string",
+            "description": "The hotel's id from search_hotels, e.g. 'goa-001'.",
+        },
+        "check_in": {
+            "type": "string",
+            "description": "Check-in date as YYYY-MM-DD.",
+        },
+        "check_out": {
+            "type": "string",
+            "description": "Check-out date as YYYY-MM-DD, after check_in.",
+        },
+        "guests": {
+            "type": "integer",
+            "description": "Number of guests, at least 1.",
+        },
+        "guest_name": {
+            "type": "string",
+            "description": "Full name the hold is under.",
+        },
+    },
+    "required": ["hotel_id", "check_in", "check_out", "guests", "guest_name"],
+}
+
+PROPOSE_TOOL = {
+    "type": "function",
+    "name": "propose_hold",
+    "description": (
+        "Check a hold request and price it without placing it. Returns the hotel, "
+        "dates, nights, guests, name, total price in INR and cancellation policy, or "
+        "an error. Show this to the user and ask them to confirm before hold_booking."
+    ),
+    "parameters": HOLD_PARAMETERS,
+}
+
 HOLD_TOOL = {
     "type": "function",
     "name": "hold_booking",
     "description": (
         f"Hold a room at one hotel for {HOLD_MINUTES} minutes so the guest can decide. "
-        "Not a confirmed booking; no payment is taken. Returns the hold id, number of "
-        "nights, total price in INR, cancellation policy and expiry time, or an error."
+        "Not a confirmed booking; no payment is taken. Only works with the same details "
+        "as a propose_hold summary the user has replied yes to. Returns the hold id, "
+        "number of nights, total price in INR, cancellation policy and expiry time, or "
+        "an error."
     ),
-    "parameters": {
-        "type": "object",
-        "properties": {
-            "hotel_id": {
-                "type": "string",
-                "description": "The hotel's id from search_hotels, e.g. 'goa-001'.",
-            },
-            "check_in": {
-                "type": "string",
-                "description": "Check-in date as YYYY-MM-DD.",
-            },
-            "check_out": {
-                "type": "string",
-                "description": "Check-out date as YYYY-MM-DD, after check_in.",
-            },
-            "guests": {
-                "type": "integer",
-                "description": "Number of guests, at least 1.",
-            },
-            "guest_name": {
-                "type": "string",
-                "description": "Full name the hold is under.",
-            },
-        },
-        "required": ["hotel_id", "check_in", "check_out", "guests", "guest_name"],
-    },
+    "parameters": HOLD_PARAMETERS,
 }
 
 POLICY_TOOL = {
@@ -148,13 +166,14 @@ POLICY_TOOL = {
     },
 }
 
-# Tools the model may call, by name. Adding a tool means adding it to both.
+# Tools that need no conversation state, by name. Chat adds propose_hold and
+# hold_booking, which go through its HoldGate. Adding a tool means adding its
+# function here (or in Chat) and its schema to TOOL_SCHEMAS.
 TOOLS = {
     "search_hotels": search_hotels,
     "search_policies": search_policies,
-    "hold_booking": hold_booking,
 }
-TOOL_SCHEMAS = [SEARCH_TOOL, POLICY_TOOL, HOLD_TOOL]
+TOOL_SCHEMAS = [SEARCH_TOOL, POLICY_TOOL, PROPOSE_TOOL, HOLD_TOOL]
 
 
 def to_json(result) -> str:
@@ -166,9 +185,9 @@ def to_json(result) -> str:
     return json.dumps(result)
 
 
-def run_tool(name: str, arguments: dict) -> str:
+def run_tool(name: str, arguments: dict, tools: dict = TOOLS) -> str:
     """Run one tool call and return its result as JSON text. Never raises."""
-    tool = TOOLS.get(name)
+    tool = tools.get(name)
     if tool is None:
         return json.dumps({"error": f"Unknown tool: {name}"})
     try:
@@ -202,6 +221,10 @@ class Chat:
         # Every tool call in this chat, in order: {"name", "arguments", "output"}.
         # The evals read it to check which tools ran with which arguments.
         self.tool_calls: list[dict] = []
+        # Holds go through the gate, so one is placed only after the user has
+        # replied to a summary of exactly those details.
+        self.gate = HoldGate()
+        self.tools = {**TOOLS, "propose_hold": self.gate.propose, "hold_booking": self.gate.hold}
         # The HTTP API may get two messages for one chat at once. Both would
         # continue from the same last_id and one reply would be lost, so turns
         # in one chat run one at a time.
@@ -222,6 +245,7 @@ class Chat:
             return self._send(message)
 
     def _send(self, message: str) -> str:
+        self.gate.new_turn()
         interaction = self._create(message, self.last_id)
 
         for _ in range(MAX_TURNS):
@@ -235,7 +259,7 @@ class Chat:
 
             results = []
             for call in calls:
-                output = run_tool(call.name, call.arguments)
+                output = run_tool(call.name, call.arguments, self.tools)
                 self.tool_calls.append(
                     {"name": call.name, "arguments": call.arguments, "output": output}
                 )

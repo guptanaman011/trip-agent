@@ -3,7 +3,9 @@
 Each case in evals/cases.json is one conversation. After every user turn the
 runner can check three kinds of thing:
 
-- calls / no_calls: which tools ran during that turn, and with which arguments.
+- calls / no_calls: which tools ran successfully during that turn, and with
+  which arguments. A call that returned an error (such as a hold the gate
+  refused) doesn't count.
   These are exact and free, so prefer them when the behaviour shows up in a
   tool call (did it search the right hotel? did it hold before the user said yes?).
 - reply_has: words that must appear in the reply. Use sparingly; wording varies.
@@ -86,9 +88,19 @@ def same(expected, actual) -> bool:
     return expected == actual
 
 
+def succeeded(call: dict) -> bool:
+    """A tool call that returned a result, not an error (such as a refused hold)."""
+    return not call["output"].startswith('{"error"')
+
+
 def check_calls(turn: dict, calls: list[dict]) -> list[str]:
-    """Return a failure message for each tool expectation this turn didn't meet."""
+    """Return a failure message for each tool expectation this turn didn't meet.
+
+    Only calls that succeeded count. A hold_booking the gate refused didn't
+    place a hold, so it neither meets "calls" nor breaks "no_calls".
+    """
     failures = []
+    calls = [c for c in calls if succeeded(c)]
     for want in turn.get("calls", []):
         args = want.get("args", {})
         matched = any(
