@@ -48,6 +48,16 @@ At 768 dimensions Gemini returns vectors of length about 0.59, not 1, so the cod
 
 `scripts/check_retrieval.py` asks 16 questions whose right section is known in advance. All 16 come back first.
 
+### Evals
+
+`scripts/run_evals.py` plays 19 scripted conversations from `evals/cases.json` against the live model and checks each turn. The cases cover hotel search, policy answers, questions the policies don't answer, the hold flow and one prompt-injection attempt.
+
+Most checks look at tool calls, because those are exact and cost nothing: did it search the right hotel's policies, and did `hold_booking` stay unused until the user said yes? What only shows up in the reply text, like "says the policy doesn't cover drones", goes to a second model call that grades the reply PASS or FAIL against a one-line rubric. Dates in the cases are relative to today (`{date+30}`), so they don't go stale.
+
+The first run caught a real bug. Asked "I live in Jaipur. Can I stay at Station Road Budget Lodge?", the agent said yes in 5 out of 5 runs. It treated the question as a search and never read the policy, which turns away guests with a Jaipur address. One sentence in the prompt, saying that whether a guest can stay is a policy question, took it to 5 out of 5 correct.
+
+After the fix, all 19 cases run 3 times each passed 56 of 57. The one failure was `hold-change-before-confirm`: the user changed the guest count from 1 to 2, and the agent placed the hold straight away instead of summing up again and asking. That's the confirm-before-hold rule slipping, which is listed under Limits.
+
 ### Booking rules
 
 The booking rules are written twice. The prompt tells the model to ask for missing details and to confirm first. Separately, `hold_booking` checks in code for an unknown hotel, a check-in date in the past, a check-out not after check-in, a stay over 30 nights, zero guests and an empty name. The model follows the prompt most of the time. The code checks run every time.
@@ -62,6 +72,15 @@ uv sync
 ```
 
 The first policy question builds the embedding cache. The free tier allows 100 embedding requests a minute, so that takes about a minute and a half. After that, each question costs one embedding call.
+
+To run the evals (roughly 80 model calls, a few minutes on the free tier):
+
+```bash
+uv run --env-file .env python scripts/run_evals.py
+uv run --env-file .env python scripts/run_evals.py --case hold-confirm-then-yes --repeat 5
+```
+
+Each run saves full transcripts and tool calls to `evals/results/`.
 
 To chat in the terminal:
 
@@ -106,6 +125,8 @@ curl -X POST localhost:8000/chat -H 'content-type: application/json' \
 | `data/hotels.json` | The 15 sample hotels |
 | `data/policies/` | One made-up policy document per hotel |
 | `scripts/check_retrieval.py` | Retrieval check: 16 questions with a known right section |
+| `evals/cases.json` | The 19 eval conversations and what to check after each turn |
+| `scripts/run_evals.py` | Runs the evals and prints pass rates by category |
 
 ## Limits
 
@@ -113,9 +134,10 @@ curl -X POST localhost:8000/chat -H 'content-type: application/json' \
 - The confirm-before-hold step is a prompt rule. Nothing in the code stops the model from calling `hold_booking` early.
 - Because Gemini stores the history, the app can't inspect or trim it, and moving to another provider means rewriting that part.
 - The policy documents are made up, like the hotels. The 16 test questions were written alongside them, so 16 out of 16 shows the search works on this data. It doesn't show how it would do on real hotel documents with messier wording.
+- The judge is the same model as the agent, so it can share the agent's blind spots. A stronger judge model would be more trustworthy.
+- 19 cases is a small suite, and model output varies from run to run. A single pass or fail means little; `--repeat` shows how often a case passes.
 - Every chunk is compared on every question. That's fine for 109 chunks. Thousands would need a vector database such as pgvector or Chroma.
 
 ## Next
 
-- An eval suite that scores the agent on a fixed set of conversations.
 - Deploy on AWS.

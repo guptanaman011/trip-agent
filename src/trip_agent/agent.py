@@ -34,7 +34,10 @@ SYSTEM_PROMPT = (
     "Policies: for any question about a hotel's rules or details (check-in times, "
     "children, pets, ID, payment methods, meal and pool hours, parking, how to get "
     "there, refunds), call search_policies and answer only from the sections it "
-    "returns. Never answer these from general knowledge. When the question is about "
+    "returns. Never answer these from general knowledge. Questions about whether a "
+    "particular guest can stay (where they live, their nationality, their age, who "
+    "they travel with) are policy questions too: check the policies before saying "
+    "yes, because some hotels turn away certain guests. When the question is about "
     "a specific hotel, pass its hotel_id. Say which hotel and section the answer comes "
     "from. If the returned sections don't answer the question, say the policy doesn't "
     "cover it and suggest asking the hotel directly; don't fill the gap with a guess.\n\n"
@@ -196,6 +199,9 @@ class Chat:
         )
         self.verbose = verbose
         self.last_id: str | None = None  # None until the first turn finishes
+        # Every tool call in this chat, in order: {"name", "arguments", "output"}.
+        # The evals read it to check which tools ran with which arguments.
+        self.tool_calls: list[dict] = []
         # The HTTP API may get two messages for one chat at once. Both would
         # continue from the same last_id and one reply would be lost, so turns
         # in one chat run one at a time.
@@ -230,6 +236,9 @@ class Chat:
             results = []
             for call in calls:
                 output = run_tool(call.name, call.arguments)
+                self.tool_calls.append(
+                    {"name": call.name, "arguments": call.arguments, "output": output}
+                )
                 if self.verbose:
                     print(f"  [tool] {call.name}({call.arguments}) -> {output[:120]}...")
                 results.append(
